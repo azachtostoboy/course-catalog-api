@@ -1,13 +1,15 @@
-﻿from typing import Annotated
+from typing import Annotated
 
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+import auth
 import counter
 import problem
 import services
+from auth import CurrentUser
 from db import get_db
 from graphql_api import graphql_app
 from models import Course, Enrollment, Student
@@ -19,6 +21,7 @@ from schemas import (
     EnrollmentOut,
     StudentIn,
     StudentOut,
+    UserOut,
 )
 
 app = FastAPI(title="Course Catalog API")
@@ -33,7 +36,13 @@ app.add_middleware(
 )
 
 SessionDep = Annotated[Session, Depends(get_db)]
+app.include_router(auth.router)
 app.include_router(graphql_app, prefix="/graphql")
+
+
+@app.get("/me", response_model=UserOut)
+def read_me(user: CurrentUser):
+    return user
 
 
 def pagination(page: int = 1, page_size: int = 20):
