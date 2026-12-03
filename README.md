@@ -121,3 +121,9 @@ Deliberately not closed:
 - Added a temporary `/secret` route to a protected router (`APIRouter(dependencies=[Depends(get_current_user)])`): anonymous requests returned `401` (`WWW-Authenticate: Bearer`) and authenticated requests returned `200 {"ok": true}`, without writing any auth code inside the route handler itself.
 - Routes to move into the protected router: `GET /me`, `GET /enrollments`, `POST /enrollments`, `POST /courses/{course_id}/like`, `POST /students`, `GET /students/{student_id}`, `GET /students/{student_id}/enrollments`.
 - Routes that stay public outside the router: `GET /`, `GET /courses`, `GET /courses/{course_id}`, `GET /stats/courses`, `POST /auth/login`.
+
+### Task 2: Hashes get old (`verify_and_update`)
+
+- Replaced `verify` with `verify_and_update` in `auth.py`: Daniyar's weak hash (`$argon2id$v=19$m=1024,t=1,p=1$`) was automatically upgraded on login to the recommended parameters (`$argon2id$v=19$m=65536,t=3,p=4$`).
+- Re-hashing happens at login because that is the only moment the server has the user's plain-text password.
+- Inactive users who do not log in for years keep their old hashes in the database unless their accounts are deactivated or forced to reset passwords.
