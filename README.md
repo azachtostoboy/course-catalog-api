@@ -127,3 +127,9 @@ Deliberately not closed:
 - Replaced `verify` with `verify_and_update` in `auth.py`: Daniyar's weak hash (`$argon2id$v=19$m=1024,t=1,p=1$`) was automatically upgraded on login to the recommended parameters (`$argon2id$v=19$m=65536,t=3,p=4$`).
 - Re-hashing happens at login because that is the only moment the server has the user's plain-text password.
 - Inactive users who do not log in for years keep their old hashes in the database unless their accounts are deactivated or forced to reset passwords.
+
+### Task 3: Log out on all devices (`token_version`)
+
+- Added `users.token_version` (migration `0004`), embedded `ver` into the JWT, checked `user.token_version != version` in `get_optional_user`, and added `POST /auth/logout-all`.
+- Verified: `/me` returned `200`, `POST /auth/logout-all` returned `204`, and the same token immediately returned `401` on `/me`; `try_tokens.py` passed `9 of 9 as expected`.
+- Trade-off: revokes all tokens for the user immediately with zero extra DB queries, but cannot revoke a single device's token separately. In the frontend, the "Log out" Server Action would call `POST /auth/logout-all` before deleting the cookie.
