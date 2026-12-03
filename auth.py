@@ -30,7 +30,10 @@ def unauthorized(detail: str) -> HTTPException:
 def authenticate(db: Session, email: str, password: str) -> User | None:
     user = db.scalar(select(User).where(User.email == email))
     hashed = user.password_hash if user is not None else DUMMY_HASH
-    valid = password_hash.verify(password, hashed)
+    valid, new_hash = password_hash.verify_and_update(password, hashed)
+    if user is not None and valid and new_hash:
+        user.password_hash = new_hash
+        db.commit()
     return user if user is not None and valid else None
 
 
@@ -39,7 +42,7 @@ def login(form: Annotated[OAuth2PasswordRequestForm, Depends()], db: SessionDep)
     user = authenticate(db, form.username, form.password)
     if user is None:
         raise unauthorized("Incorrect email or password")
-    return Token(access_token=create_access_token(user.id))
+    return Token(access_token=create_access_token(user.id, user.token_version))
 
 
 def get_optional_user(
@@ -48,11 +51,11 @@ def get_optional_user(
     if token is None:
         return None
     try:
-        user_id = read_access_token(token)
+        user_id, version = read_access_token(token)
     except jwt.InvalidTokenError:
         raise unauthorized("Invalid or expired token") from None
     user = db.get(User, user_id)
-    if user is None:
+    if user is None or user.token_version != version:
         raise unauthorized("Invalid or expired token")
     return user
 
@@ -78,3 +81,9 @@ AdminUser = Annotated[User, Depends(require_admin)]
 def can_access_student(user: User, student_id: int) -> bool:
     """An administrator sees everyone, a student only themselves."""
     return user.role == "admin" or user.student_id == student_id
+
+
+@router.post("/logout-all", status_code=204)
+def logout_all(user: CurrentUser, db: SessionDep):
+    user.token_version += 1
+    db.commit()

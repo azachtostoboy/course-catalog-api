@@ -113,3 +113,23 @@ Deliberately not closed:
 - **Role read from the database on every request:** Reading `User` via `db.get(User, user_id)` on each authenticated request costs one extra primary-key `SELECT` per request (which is why `try_n_plus_1.py` increased from 3 to 4 SQL queries). In return, role changes and account deletions take effect immediately without waiting for the 15-minute token to expire, which is an easy trade-off for this API.
 - **Nullable closed GraphQL field on the type, not the root query:** Hanging `IsSelfOrAdmin` directly on `Student.email` protects the field regardless of how a client reaches `Student` (`students`, `student(id)`, or `enrollments -> student`). Making `email` nullable (`str | None`) ensures that when access to one student's e-mail is denied, GraphQL replaces only that field with `null` and adds an error entry, instead of nulling the entire `student` object or the whole `data` payload.
 - **Two-layer check in Next.js (`proxy.ts` + `verifySession()`):** `proxy.ts` runs before rendering and only checks whether a `session` cookie exists, giving unauthenticated visitors an instant redirect without hitting the API. Because any client can send a forged `session` cookie, `proxy.ts` alone is not security ? `verifySession()` sits next to the data in the Data Access Layer and validates the JWT signature, expiry, and database user against `GET /me`.
+
+## Bonus
+
+### Task 1: Closed by default (`APIRouter(dependencies=[Depends(get_current_user)])`)
+
+- Added a temporary `/secret` route to a protected router (`APIRouter(dependencies=[Depends(get_current_user)])`): anonymous requests returned `401` (`WWW-Authenticate: Bearer`) and authenticated requests returned `200 {"ok": true}`, without writing any auth code inside the route handler itself.
+- Routes to move into the protected router: `GET /me`, `GET /enrollments`, `POST /enrollments`, `POST /courses/{course_id}/like`, `POST /students`, `GET /students/{student_id}`, `GET /students/{student_id}/enrollments`.
+- Routes that stay public outside the router: `GET /`, `GET /courses`, `GET /courses/{course_id}`, `GET /stats/courses`, `POST /auth/login`.
+
+### Task 2: Hashes get old (`verify_and_update`)
+
+- Replaced `verify` with `verify_and_update` in `auth.py`: Daniyar's weak hash (`$argon2id$v=19$m=1024,t=1,p=1$`) was automatically upgraded on login to the recommended parameters (`$argon2id$v=19$m=65536,t=3,p=4$`).
+- Re-hashing happens at login because that is the only moment the server has the user's plain-text password.
+- Inactive users who do not log in for years keep their old hashes in the database unless their accounts are deactivated or forced to reset passwords.
+
+### Task 3: Log out on all devices (`token_version`)
+
+- Added `users.token_version` (migration `0004`), embedded `ver` into the JWT, checked `user.token_version != version` in `get_optional_user`, and added `POST /auth/logout-all`.
+- Verified: `/me` returned `200`, `POST /auth/logout-all` returned `204`, and the same token immediately returned `401` on `/me`; `try_tokens.py` passed `9 of 9 as expected`.
+- Trade-off: revokes all tokens for the user immediately with zero extra DB queries, but cannot revoke a single device's token separately. In the frontend, the "Log out" Server Action would call `POST /auth/logout-all` before deleting the cookie.
