@@ -113,3 +113,11 @@ Deliberately not closed:
 - **Role read from the database on every request:** Reading `User` via `db.get(User, user_id)` on each authenticated request costs one extra primary-key `SELECT` per request (which is why `try_n_plus_1.py` increased from 3 to 4 SQL queries). In return, role changes and account deletions take effect immediately without waiting for the 15-minute token to expire, which is an easy trade-off for this API.
 - **Nullable closed GraphQL field on the type, not the root query:** Hanging `IsSelfOrAdmin` directly on `Student.email` protects the field regardless of how a client reaches `Student` (`students`, `student(id)`, or `enrollments -> student`). Making `email` nullable (`str | None`) ensures that when access to one student's e-mail is denied, GraphQL replaces only that field with `null` and adds an error entry, instead of nulling the entire `student` object or the whole `data` payload.
 - **Two-layer check in Next.js (`proxy.ts` + `verifySession()`):** `proxy.ts` runs before rendering and only checks whether a `session` cookie exists, giving unauthenticated visitors an instant redirect without hitting the API. Because any client can send a forged `session` cookie, `proxy.ts` alone is not security ? `verifySession()` sits next to the data in the Data Access Layer and validates the JWT signature, expiry, and database user against `GET /me`.
+
+## Bonus
+
+### Task 1: Closed by default (`APIRouter(dependencies=[Depends(get_current_user)])`)
+
+- Added a temporary `/secret` route to a protected router (`APIRouter(dependencies=[Depends(get_current_user)])`): anonymous requests returned `401` (`WWW-Authenticate: Bearer`) and authenticated requests returned `200 {"ok": true}`, without writing any auth code inside the route handler itself.
+- Routes to move into the protected router: `GET /me`, `GET /enrollments`, `POST /enrollments`, `POST /courses/{course_id}/like`, `POST /students`, `GET /students/{student_id}`, `GET /students/{student_id}/enrollments`.
+- Routes that stay public outside the router: `GET /`, `GET /courses`, `GET /courses/{course_id}`, `GET /stats/courses`, `POST /auth/login`.
